@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BrainVault — Firestore + PIX criptografado</title>
+  <meta name="description" content="BrainVault - Firestore + Storage + QR PIX criptografado localmente" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <!-- Firebase compat libraries -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js"></script>
+
+  <style>
+    .hidden { display: none; }
+  </style>
+</head>
+<body class="min-h-screen bg-white font-sans text-gray-900">
+
+  <!-- Quick header -->
+  <header class="bg-white border-b sticky top-0 z-40">
+    <div class="container mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-9 h-9 bg-black rounded-full"></div>
+        <span class="text-xl font-bold">BrainVault</span>
+      </div>
+      <nav class="space-x-6">
+        <a href="#home" class="hover:text-black">Home</a>
+        <a href="#loja" class="hover:text-black">Loja</a>
+        <a href="#" id="linkMinha" class="hover:text-black">MINHA</a>
+        <a href="#contato" class="hover:text-black">Contato</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Home -->
+  <section id="home" class="py-16 bg-gradient-to-br from-gray-50 to-white">
+    <div class="container mx-auto px-4 text-center">
+      <h1 class="text-4xl md:text-5xl font-bold mb-4">BrainVault — Brainrots</h1>
+      <p class="text-gray-600 mb-6 max-w-2xl mx-auto">Painel MINHA salva os brainrots no Firebase. PIX configurado localmente e criptografado.</p>
+      <a href="#loja" class="inline-block bg-black text-white px-6 py-3 rounded-lg hover:bg-gray-800">Ir para Loja</a>
+    </div>
+  </section>
+
+  <!-- Loja -->
+  <main id="loja" class="py-12 container mx-auto px-4">
+    <div class="flex items-center justify-between mb-6">
+      <h2 class="text-3xl font-bold">Nossos Brainrots</h2>
+      <div class="flex items-center space-x-3">
+        <label class="text-sm text-gray-600">Filtrar</label>
+        <select id="filterStatus" class="border px-2 py-1 rounded">
+          <option value="todos">Todos</option>
+          <option value="disponível">Disponíveis</option>
+          <option value="vendido">Vendidos</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="lojaGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"></div>
+    <p id="emptyNotice" class="text-center text-gray-500 mt-8">Nenhum brainrot cadastrado. Faça upload na aba MINHA.</p>
+  </main>
+
+  <!-- MINHA admin -->
+  <section id="minha" class="hidden py-12 bg-gray-50">
+    <div class="container mx-auto px-4">
+      <h2 class="text-2xl font-bold text-center mb-6">Área MINHA — Admin</h2>
+
+      <div class="max-w-3xl mx-auto bg-white p-6 rounded-xl shadow">
+        <div class="flex justify-between items-center mb-4">
+          <div>
+            <button id="btnConfigPix" class="text-sm text-indigo-600 hover:underline hidden">Configurar PIX</button>
+            <button id="btnChangePassword" class="text-sm text-blue-600 hover:underline hidden">Redefinir senha</button>
+          </div>
+          <div>
+            <button onclick="logoutAdmin()" id="btnLogout" class="text-sm text-red-600 hover:underline hidden">Sair</button>
+          </div>
+        </div>
+
+        <form id="addBrainrotForm" class="space-y-4">
+          <input type="hidden" id="editId" value="">
+
+          <div>
+            <label class="block text-sm font-medium mb-2">Imagem</label>
+            <input type="file" id="brainrotImage" accept="image/*" class="hidden">
+            <div class="flex items-center space-x-3">
+              <button type="button" onclick="document.getElementById('brainrotImage').click()" class="bg-black text-white px-3 py-2 rounded">Selecionar Imagem</button>
+              <span id="imageName" class="text-sm text-gray-600"></span>
+            </div>
+            <img id="previewImage" class="mt-3 w-full h-48 object-cover rounded hidden" alt="Pré-visualização">
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium mb-2">Nome</label>
+            <input id="brainrotName" class="w-full border px-3 py-2 rounded" required>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium mb-2">Descrição</label>
+            <textarea id="brainrotDescription" rows="3" class="w-full border px-3 py-2 rounded" required></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium mb-2">Status</label>
+              <select id="brainrotStatus" class="w-full border px-3 py-2 rounded">
+                <option value="disponível">Disponível</option>
+                <option value="vendido">Vendido</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium mb-2">Preço</label>
+              <input id="brainrotPrice" class="w-full border px-3 py-2 rounded" placeholder="R$ 149,90" required>
+            </div>
+          </div>
+
+          <div class="flex space-x-3">
+            <button type="submit" class="bg-black text-white px-4 py-2 rounded">Salvar</button>
+            <button type="button" onclick="resetForm()" class="px-4 py-2 rounded border">Cancelar</button>
+          </div>
+        </form>
+
+        <hr class="my-6">
+
+        <h4 class="font-semibold mb-4">Brainrots cadastrados</h4>
+        <div id="adminBrainrotsList" class="space-y-3 max-h-72 overflow-y-auto"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Product modal with PIX + QR + WhatsApp -->
+  <div id="productModal" class="fixed inset-0 hidden z-50 items-center justify-center bg-black bg-opacity-50 p-4">
+    <div class="bg-white rounded-xl max-w-2xl w-full overflow-y-auto">
+      <div class="p-6">
+        <div class="flex justify-between items-start mb-4">
+          <h3 id="modalTitle" class="text-2xl font-bold"></h3>
+          <button onclick="closeProductModal()" class="text-gray-600"><i class="fas fa-times"></i></button>
+        </div>
+
+        <img id="modalImg" src="" alt="" class="w-full h-64 object-cover rounded mb-4">
+
+        <p id="modalDesc" class="text-gray-700 mb-6"></p>
+
+        <!-- PIX area -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start mb-4">
+          <div>
+            <div class="bg-green-50 border border-green-200 rounded p-4">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h4 class="font-semibold text-green-800">PIX — Chave</h4>
+                  <p class="text-sm text-green-700">Copie a chave ou escaneie o QR</p>
+                </div>
+                <div>
+                  <button id="copyPixBtn" class="bg-green-600 text-white px-3 py-1 rounded"><i class="fas fa-copy mr-2"></i>Copiar</button>
+                </div>
+              </div>
+              <div class="mt-2">
+                <code id="pixKeyDisplay" class="block font-mono text-sm"></code>
+              </div>
+            </div>
+
+            <div class="mt-4">
+              <button id="copyBRBtn" class="bg-gray-800 text-white px-4 py-2 rounded"><i class="fas fa-code mr-2"></i>Copiar BR Code</button>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-center">
+            <div id="qrcode" class="p-4 bg-white rounded shadow mb-2"></div>
+            <p class="text-sm text-gray-600">Leia o QR com o app bancário e confirme o pagamento.</p>
+          </div>
+        </div>
+
+        <a id="whatsLink" href="#" target="_blank" class="block text-center bg-green-500 text-white py-3 rounded-lg">Enviar comprovante via WhatsApp</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Set password modal -->
+  <div id="setPasswordModal" class="fixed inset-0 hidden z-50 items-center justify-center bg-black bg-opacity-50 p-4">
+    <div class="bg-white rounded-xl w-full max-w-md p-6">
+      <h3 class="text-lg font-semibold mb-4">Criar senha de Admin</h3>
+      <p class="text-sm text-gray-600 mb-4">Defina uma senha segura. Você verá a senha uma vez após criar — copie e guarde.</p>
+      <div class="space-y-3">
+        <input id="newPass" type="password" placeholder="Senha" class="w-full border px-3 py-2 rounded">
+        <input id="confirmPass" type="password" placeholder="Confirmar senha" class="w-full border px-3 py-2 rounded">
+        <div class="flex justify-end space-x-2">
+          <button onclick="closeSetPassword()" class="px-3 py-2 rounded border">Cancelar</button>
+          <button onclick="createPassword()" class="px-3 py-2 bg-black text-white rounded">Criar</button>
+        </div>
+      </div>
+      <div id="oneTimeShow" class="mt-4 hidden">
+        <p class="text-sm text-green-700">Senha criada. Copie-a agora — será exibida apenas uma vez:</p>
+        <div class="mt-2 flex items-center justify-between">
+          <code id="showPassword" class="bg-gray-100 px-3 py-2 rounded break-all"></code>
+          <button onclick="copyShownPassword()" class="ml-3 text-sm bg-gray-800 text-white px-3 py-1 rounded">Copiar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login modal -->
+  <div id="loginPrompt" class="fixed inset-0 hidden z-50 items-center justify-center bg-black bg-opacity-50 p-4">
+    <div class="bg-white rounded-xl w-full max-w-md p-6">
+      <h3 class="text-lg font-semibold mb-4">Acessar MINHA</h3>
+      <input id="loginPass" type="password" placeholder="Digite sua senha" class="w-full border px-3 py-2 rounded mb-4">
+      <div class="flex justify-end space-x-2">
+        <button onclick="closeLoginPrompt()" class="px-3 py-2 rounded border">Cancelar</button>
+        <button onclick="verifyLogin()" class="px-3 py-2 bg-black text-white rounded">Entrar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ===========================================================
+   INSTRUÇÕES IMPORTANTES:
+   1) Crie um projeto no Firebase (console.firebase.google.com)
+   2) Ative Firestore e Storage
+   3) Copie o firebaseConfig (SDK snippet) do console e cole no const firebaseConfig abaixo
+   4) Abra este arquivo no navegador
+   =========================================================== */
+
+/* ====== COLE SEU FIREBASE CONFIG AQUI (substitua) ====== */
+const firebaseConfig = {
+  apiKey: "COLE_AQUI",
+  authDomain: "COLE_AQUI",
+  projectId: "COLE_AQUI",
+  storageBucket: "COLE_AQUI",
+  messagingSenderId: "COLE_AQUI",
+  appId: "COLE_AQUI"
+};
+/* ======================================================= */
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const storage = firebase.storage();
+
+/* ------------------------
+   UTILIDADES (crypto, base64 etc.)
+   - PBKDF2 deriveHash used for admin password
+   - AES-GCM encrypt/decrypt used for PIX config storage
+------------------------*/
+function bufToHex(buffer){ return Array.prototype.map.call(new Uint8Array(buffer), x => ('00' + x.toString(16)).slice(-2)).join(''); }
+function arrayBufferToBase64(buffer){ const bytes=new Uint8Array(buffer); let bin=''; for(let i=0;i<bytes.byteLength;i++) bin+=String.fromCharCode(bytes[i]); return btoa(bin); }
+function base64ToArrayBuffer(b64){ const bin=atob(b64); const len=bin.length; const buf=new Uint8Array(len); for(let i=0;i<len;i++) buf[i]=bin.charCodeAt(i); return buf.buffer; }
+function randomSalt(len=16){ const s=new Uint8Array(len); crypto.getRandomValues(s); return arrayBufferToBase64(s.buffer); }
+async function deriveHash(password, saltB64, iterations=150000){ const enc=new TextEncoder(); const passKey = await crypto.subtle.importKey('raw', enc.encode(password), {name:'PBKDF2'}, false, ['deriveBits']); const saltBuf = base64ToArrayBuffer(saltB64); const derived = await crypto.subtle.deriveBits({name:'PBKDF2', salt: saltBuf, iterations, hash: 'SHA-256'}, passKey, 256); return bufToHex(derived); }
+
+/* AES-GCM helpers for PIX config encryption */
+function abToB64(buf){ const bytes=new Uint8Array(buf); let bin=''; for(let i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]); return btoa(bin); }
+function b64ToAb(b64){ const bin=atob(b64); const len=bin.length; const buf=new Uint8Array(len); for(let i=0;i<len;i++) buf[i]=bin.charCodeAt(i); return buf.buffer; }
+async function deriveAesKeyFromPassword(password, saltB64, iterations=150000){
+  const enc = new TextEncoder();
+  const passKey = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+  const salt = b64ToAb(saltB64);
+  return crypto.subtle.deriveKey({ name:'PBKDF2', salt, iterations, hash:'SHA-256' }, passKey, { name:'AES-GCM', length:256 }, false, ['encrypt','decrypt']);
+}
+async function encryptJsonWithPassword(obj, password){
+  const saltArr = crypto.getRandomValues(new Uint8Array(16));
+  const saltB64 = abToB64(saltArr.buffer);
+  const key = await deriveAesKeyFromPassword(password, saltB64);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const enc = new TextEncoder();
+  const plaintext = enc.encode(JSON.stringify(obj));
+  const cipherBuf = await crypto.subtle.encrypt({ name:'AES-GCM', iv }, key, plaintext);
+  return { v:1, salt: saltB64, iv: abToB64(iv.buffer), data: abToB64(cipherBuf) };
+}
+async function decryptJsonWithPassword(pkg, password){
+  try {
+    const key = await deriveAesKeyFromPassword(password, pkg.salt);
+    const iv = b64ToAb(pkg.iv);
+    const cipher = b64ToAb(pkg.data);
+    const plainBuf = await crypto.subtle.decrypt({ name:'AES-GCM', iv: new Uint8Array(iv) }, key, cipher);
+    const dec = new TextDecoder();
+    return JSON.parse(dec.decode(plainBuf));
+  } catch(e) {
+    return null;
+  }
+}
+
+/* =======================
+   PIX CONFIG STORAGE (local, encrypted)
+   - stored under PIX_STORAGE_KEY
+======================= */
+const PIX_STORAGE_KEY = 'bv_pix_config_v1';
+function savePixPackage(pkg){ localStorage.setItem(PIX_STORAGE_KEY, JSON.stringify(pkg)); }
+function readPixPackage(){ const raw = localStorage.getItem(PIX_STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
+function removePixConfig(){ localStorage.removeItem(PIX_STORAGE_KEY); }
+
+/* setPixConfigViaPrompt(adminPassword) - prompts admin and saves encrypted */
+async function setPixConfigViaPrompt(adminPassword){
+  if(!adminPassword){ alert('Senha admin necessária para proteger a configuração PIX.'); return false; }
+  const name = prompt('Nome do recebedor (max 25 chars):','');
+  if(name === null) return false;
+  const city = prompt('Cidade do recebedor (max 15 chars):','');
+  if(city === null) return false;
+  const key = prompt('Chave PIX (CPF/telefone/email/chave aleatória):','');
+  if(key === null) return false;
+  const payload = { name: String(name).slice(0,25), city: String(city).slice(0,15), key: String(key).trim() };
+  const pkg = await encryptJsonWithPassword(payload, adminPassword);
+  savePixPackage(pkg);
+  alert('Configuração PIX salva localmente e protegida pela sua senha.');
+  return true;
+}
+
+/* getPixConfig(adminPassword) - returns decrypted object or null */
+async function getPixConfig(adminPassword){
+  const pkg = readPixPackage();
+  if(!pkg) return null;
+  const obj = await decryptJsonWithPassword(pkg, adminPassword);
+  return obj; // null on fail
+}
+
+/* =======================
+   BR Code builder (EMV) and helpers
+======================= */
+function emvTag(id, value){ const v = String(value||''); const len = String(v.length).padStart(2,'0'); return `${id}${len}${v}`; }
+function buildMerchantAccountInfo(key){ const gui = emvTag('00','br.gov.bcb.pix'); const chave = emvTag('01', key); return emvTag('26', gui + chave); }
+function crc16(str){ let crc=0xFFFF; for(let i=0;i<str.length;i++){ crc ^= str.charCodeAt(i) << 8; for(let j=0;j<8;j++){ if(crc & 0x8000) crc = (crc << 1) ^ 0x1021; else crc <<=1; crc &= 0xFFFF; } } return crc.toString(16).toUpperCase().padStart(4,'0'); }
+function buildBRCode({key, name, city, amount}){ const payloadFormat = emvTag('00','01'); const pointOfInit = emvTag('01', amount ? '12' : '11'); const merchantAccount = buildMerchantAccountInfo(key); const parts = [payloadFormat, pointOfInit, merchantAccount, emvTag('52','0000'), emvTag('53','986'), amount ? emvTag('54', amount) : '', emvTag('58','BR'), emvTag('59',(name||'').substring(0,25)), emvTag('60',(city||'').substring(0,15))].filter(Boolean).join(''); const withoutCrc = parts + '6304'; const crc = crc16(withoutCrc); return withoutCrc + crc; }
+function parsePriceToAmount(priceStr){ if(!priceStr) return null; let s = priceStr.replace(/[^\d,\.]/g,'').trim(); if(!s) return null; if(s.indexOf(',')>-1 && s.indexOf('.')===-1) s = s.replace(',', '.'); else if(s.indexOf(',')>-1 && s.indexOf('.')>-1) s = s.replace(/\./g,'').replace(',', '.'); const num = Number(s); if(isNaN(num)) return null; return num.toFixed(2); }
+
+/* =======================
+   Firestore realtime listener
+   Collection: brainrots
+======================= */
+const lojaGrid = document.getElementById('lojaGrid');
+const emptyNotice = document.getElementById('emptyNotice');
+
+function startRealtimeListener(){
+  db.collection('brainrots').orderBy('createdAt','desc').onSnapshot(snapshot => {
+    const items = [];
+    snapshot.forEach(doc => items.push({ id: doc.id, ...doc.data() }) );
+    renderLojaFromData(items);
+    renderAdminListFromData(items);
+  }, err => console.error('Firestore listener error', err));
+}
+
+function renderLojaFromData(data){
+  const filter = document.getElementById('filterStatus').value;
+  lojaGrid.innerHTML = '';
+  const filtered = data.filter(b => filter === 'todos' ? true : b.status === filter);
+  emptyNotice.style.display = filtered.length ? 'none' : 'block';
+  filtered.forEach(b => {
+    const card = document.createElement('div');
+    card.className = 'bg-white rounded-xl shadow overflow-hidden';
+    card.innerHTML = `
+      <div class="relative">
+        <img src="${escapeHtml(b.imageURL || '')}" alt="${escapeHtml(b.name)}" class="w-full h-48 object-cover">
+        <div class="absolute top-3 left-3 px-3 py-1 rounded-full text-sm font-semibold ${b.status === 'disponível' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">
+          ${escapeHtml(b.status)}
+        </div>
+      </div>
+      <div class="p-4">
+        <h3 class="font-semibold text-lg">${escapeHtml(b.name)}</h3>
+        <p class="text-gray-600 mt-2 mb-3">${escapeHtml(b.description)}</p>
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-xl">${escapeHtml(b.price)}</span>
+          <div class="ml-4 w-36">
+            <button ${b.status === 'vendido' ? 'disabled' : ''} onclick="openProductModal('${b.id}')" class="w-full py-2 rounded ${b.status === 'vendido' ? 'bg-gray-400 text-white cursor-not-allowed' : 'bg-black text-white hover:bg-gray-800'}">
+              ${b.status === 'vendido' ? 'Vendido' : 'Reservar'}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+    lojaGrid.appendChild(card);
+  });
+}
+
+function escapeHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* =======================
+   Product modal: builds BR + QR using PIX config decrypted with admin password in memory
+   - expects window._adminPassword to be present (set at login)
+======================= */
+let currentProduct = null;
+async function openProductModal(docId){
+  const doc = await db.collection('brainrots').doc(docId).get();
+  if(!doc.exists) return;
+  const prod = { id: doc.id, ...doc.data() };
+  if(prod.status === 'vendido') return;
+  currentProduct = prod;
+  document.getElementById('modalTitle').textContent = prod.name;
+  document.getElementById('modalImg').src = prod.imageURL || '';
+  document.getElementById('modalDesc').textContent = prod.description;
+
+  // try to get pix config using current admin password (if available)
+  const pix = window._adminPassword ? await getPixConfig(window._adminPassword) : null;
+  if(pix) {
+    document.getElementById('pixKeyDisplay').textContent = pix.key;
+    const amount = parsePriceToAmount(prod.price);
+    const br = buildBRCode({ key: pix.key.replace(/\D/g,''), name: pix.name, city: pix.city, amount });
+    const qrcodeContainer = document.getElementById('qrcode');
+    qrcodeContainer.innerHTML = '';
+    new QRCode(qrcodeContainer, { text: br, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.H });
+    document.getElementById('copyPixBtn').onclick = () => navigator.clipboard.writeText(pix.key).then(()=> alert('Chave PIX copiada!')).catch(()=> alert('Erro ao copiar.'));
+    document.getElementById('copyBRBtn').onclick = () => navigator.clipboard.writeText(br).then(()=> alert('BR Code copiado!')).catch(()=> alert('Erro ao copiar BR Code.'));
+  } else {
+    document.getElementById('pixKeyDisplay').textContent = 'PIX não configurado (admin)';
+    document.getElementById('qrcode').innerHTML = '<div class="text-sm text-gray-500 p-4">PIX não configurado localmente. Admin: clique em "Configurar PIX".</div>';
+    document.getElementById('copyPixBtn').onclick = ()=> alert('PIX não configurado.');
+    document.getElementById('copyBRBtn').onclick = ()=> alert('PIX não configurado.');
+  }
+
+  const whatsText = `Olá! Quero reservar o brainrot ${prod.name} - ${prod.price}. Segue meu comprovante/contato:`;
+  document.getElementById('whatsLink').href = `https://wa.me/5571983836785?text=${encodeURIComponent(whatsText)}`;
+
+  const modal = document.getElementById('productModal');
+  modal.classList.remove('hidden'); modal.classList.add('flex'); document.body.style.overflow='hidden';
+}
+
+function closeProductModal(){ const m=document.getElementById('productModal'); m.classList.add('hidden'); m.classList.remove('flex'); document.body.style.overflow='auto'; }
+
+/* =======================
+   ADMIN (password PBKDF2 + CRUD using Firestore & Storage)
+======================= */
+const ADMIN_KEY = 'bv_admin_v2'; // stores {salt, hash, iterations}
+async function createPassword(){
+  const p = document.getElementById('newPass').value.trim();
+  const c = document.getElementById('confirmPass').value.trim();
+  if(!p || p.length < 6){ alert('Senha mínima 6 caracteres'); return; }
+  if(p !== c){ alert('Confirmação diferente'); return; }
+  const salt = randomSalt(16);
+  const iterations = 150000;
+  const hashHex = await deriveHash(p, salt, iterations);
+  localStorage.setItem(ADMIN_KEY, JSON.stringify({ salt, hash: hashHex, iterations }));
+  document.getElementById('showPassword').textContent = p;
+  document.getElementById('oneTimeShow').classList.remove('hidden');
+  document.getElementById('btnLogout').classList.remove('hidden');
+  document.getElementById('btnChangePassword').classList.remove('hidden');
+  // keep modal open to let user copy; do NOT persist plain password
+}
+
+function copyShownPassword(){ const txt=document.getElementById('showPassword').textContent; navigator.clipboard.writeText(txt).then(()=>{ alert('Senha copiada. Guarde-a.'); closeSetPassword(); }).catch(()=>{ prompt('Copie a senha:', txt); closeSetPassword(); }); }
+function openSetPasswordModal(){ document.getElementById('setPasswordModal').classList.remove('hidden'); document.getElementById('newPass').value=''; document.getElementById('confirmPass').value=''; document.getElementById('oneTimeShow').classList.add('hidden'); }
+function closeSetPassword(){ document.getElementById('setPasswordModal').classList.add('hidden'); }
+
+function openLoginPrompt(){ document.getElementById('loginPrompt').classList.remove('hidden'); document.getElementById('loginPass').value=''; }
+function closeLoginPrompt(){ document.getElementById('loginPrompt').classList.add('hidden'); }
+
+async function verifyLogin(){
+  const entered = document.getElementById('loginPass').value;
+  if(!entered){ alert('Digite a senha'); return; }
+  const raw = localStorage.getItem(ADMIN_KEY);
+  if(!raw){ alert('Nenhuma senha cadastrada.'); closeLoginPrompt(); openSetPasswordModal(); return; }
+  const admin = JSON.parse(raw);
+  const derived = await deriveHash(entered, admin.salt, admin.iterations);
+  if(derived === admin.hash){
+    // success - keep password in memory for PIX decrypt during session
+    window._adminPassword = entered;
+    closeLoginPrompt();
+    openAdminPanel();
+  } else {
+    alert('Senha incorreta');
+  }
+}
+
+function logoutAdmin(){
+  document.getElementById('minha').classList.add('hidden');
+  document.getElementById('btnLogout').classList.add('hidden');
+  document.getElementById('btnChangePassword').classList.add('hidden');
+  // clear password in memory
+  window._adminPassword = undefined;
+  alert('Logout realizado');
+}
+
+function openAdminPanel(){
+  document.getElementById('minha').classList.remove('hidden');
+  document.getElementById('minha').scrollIntoView({behavior:'smooth'});
+  document.getElementById('btnLogout').classList.remove('hidden');
+  document.getElementById('btnChangePassword').classList.remove('hidden');
+  document.getElementById('btnConfigPix').classList.remove('hidden');
+}
+
+/* change password flow (requires current password) */
+document.getElementById('btnChangePassword').addEventListener('click', () => {
+  const current = prompt('Digite sua senha atual para confirmar alteração:');
+  if(!current) return;
+  (async () => {
+    const raw = localStorage.getItem(ADMIN_KEY);
+    if(!raw){ alert('Nenhuma senha cadastrada.'); return; }
+    const admin = JSON.parse(raw);
+    const curHash = await deriveHash(current, admin.salt, admin.iterations);
+    if(curHash !== admin.hash){ alert('Senha atual incorreta'); return; }
+    openSetPasswordModal();
+  })();
+});
+
+/* Configurar PIX button */
+document.getElementById('btnConfigPix').addEventListener('click', async () => {
+  if(!window._adminPassword){ alert('Faça login primeiro.'); return; }
+  await setPixConfigViaPrompt(window._adminPassword);
+});
+
+/* File input handling & upload state */
+const fileInput = document.getElementById('brainrotImage');
+const previewImage = document.getElementById('previewImage');
+const imageName = document.getElementById('imageName');
+let fileToUpload = null;
+
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if(!file){ imageName.textContent=''; previewImage.classList.add('hidden'); previewImage.src=''; fileToUpload = null; return; }
+  imageName.textContent = file.name; fileToUpload = file;
+  const reader = new FileReader();
+  reader.onload = ev => { previewImage.src = ev.target.result; previewImage.classList.remove('hidden'); };
+  reader.readAsDataURL(file);
+});
+
+/* Add / Edit form submit */
+document.getElementById('addBrainrotForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  if(document.getElementById('minha').classList.contains('hidden')){ alert('Acesse MINHA primeiro'); return; }
+  const editId = document.getElementById('editId').value;
+  const name = document.getElementById('brainrotName').value.trim();
+  const description = document.getElementById('brainrotDescription').value.trim();
+  const status = document.getElementById('brainrotStatus').value;
+  const price = document.getElementById('brainrotPrice').value.trim();
+  if(!name || !description || !price){ alert('Preencha nome, descrição e preço'); return; }
+
+  try {
+    if(editId){
+      const docRef = db.collection('brainrots').doc(editId);
+      const doc = await docRef.get();
+      if(!doc.exists){ alert('Item não encontrado'); return; }
+      const data = { name, description, status, price, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+      if(fileToUpload){
+        const storagePath = `brainrots/${editId}_${Date.now()}_${fileToUpload.name}`;
+        const upRef = storage.ref().child(storagePath);
+        await upRef.put(fileToUpload);
+        const url = await upRef.getDownloadURL();
+        const oldPath = doc.data().storagePath;
+        if(oldPath){ try { await storage.ref().child(oldPath).delete(); } catch(e){} }
+        data.imageURL = url; data.storagePath = storagePath;
+      }
+      await docRef.update(data);
+      alert('Brainrot atualizado!');
+    } else {
+      if(!fileToUpload){ alert('Selecione uma imagem'); return; }
+      const newDocRef = db.collection('brainrots').doc();
+      const id = newDocRef.id;
+      const storagePath = `brainrots/${id}_${Date.now()}_${fileToUpload.name}`;
+      const upRef = storage.ref().child(storagePath);
+      await upRef.put(fileToUpload);
+      const url = await upRef.getDownloadURL();
+      const newData = { name, description, status, price, imageURL: url, storagePath, createdAt: firebase.firestore.FieldValue.serverTimestamp() };
+      await newDocRef.set(newData);
+      alert('Brainrot adicionado!');
+    }
+    // reset form
+    fileToUpload = null;
+    document.getElementById('addBrainrotForm').reset();
+    previewImage.src=''; previewImage.classList.add('hidden'); imageName.textContent=''; document.getElementById('editId').value='';
+  } catch(err){
+    console.error(err);
+    alert('Erro ao salvar: ' + (err.message || err));
+  }
+});
+
+/* render admin list from data */
+function renderAdminListFromData(data){
+  const container = document.getElementById('adminBrainrotsList');
+  container.innerHTML = '';
+  if(!data.length){ container.innerHTML = '<p class="text-sm text-gray-500">Nenhum brainrot cadastrado.</p>'; return; }
+  data.forEach(b => {
+    const item = document.createElement('div');
+    item.className = 'flex justify-between items-center bg-gray-100 p-3 rounded';
+    item.innerHTML = `
+      <div>
+        <div class="font-semibold">${escapeHtml(b.name)}</div>
+        <div class="text-sm text-gray-600">${escapeHtml(b.status)} • ${escapeHtml(b.price)}</div>
+      </div>
+      <div class="space-x-2">
+        <button onclick="startEdit('${b.id}')" class="text-blue-600 hover:underline">Editar</button>
+        <button onclick="deleteBrainrot('${b.id}', '${b.storagePath || ''}')" class="text-red-600 hover:underline">Excluir</button>
+      </div>
+    `;
+    container.appendChild(item);
+  });
+}
+
+/* start edit */
+function startEdit(docId){
+  db.collection('brainrots').doc(docId).get().then(doc => {
+    if(!doc.exists) return;
+    const b = { id: doc.id, ...doc.data() };
+    document.getElementById('editId').value = b.id;
+    document.getElementById('brainrotName').value = b.name || '';
+    document.getElementById('brainrotDescription').value = b.description || '';
+    document.getElementById('brainrotStatus').value = b.status || 'disponível';
+    document.getElementById('brainrotPrice').value = b.price || '';
+    previewImage.src = b.imageURL || ''; previewImage.classList.remove('hidden'); imageName.textContent='';
+    fileToUpload = null;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+
+/* delete doc + storage */
+async function deleteBrainrot(docId, storagePath){
+  if(!confirm('Deseja realmente excluir este brainrot?')) return;
+  try {
+    await db.collection('brainrots').doc(docId).delete();
+    if(storagePath){ try { await storage.ref().child(storagePath).delete(); } catch(e){} }
+    alert('Brainrot excluído');
+  } catch(err){
+    console.error(err);
+    alert('Erro ao excluir: ' + (err.message || err));
+  }
+}
+
+/* reset form */
+function resetForm(){
+  document.getElementById('addBrainrotForm').reset();
+  document.getElementById('editId').value = '';
+  previewImage.src=''; previewImage.classList.add('hidden'); imageName.textContent=''; fileToUpload = null;
+}
+
+/* UI bindings */
+document.getElementById('linkMinha').addEventListener('click', (e) => {
+  e.preventDefault();
+  const adminRaw = localStorage.getItem(ADMIN_KEY);
+  if(!adminRaw) openSetPasswordModal();
+  else openLoginPrompt();
+});
+document.getElementById('setPasswordModal').addEventListener('click', e => { if(e.target===e.currentTarget) closeSetPassword(); });
+document.getElementById('loginPrompt').addEventListener('click', e => { if(e.target===e.currentTarget) closeLoginPrompt(); });
+document.getElementById('productModal').addEventListener('click', e => { if(e.target===e.currentTarget) closeProductModal(); });
+
+/* Start realtime listener if firebaseConfig present */
+document.addEventListener('DOMContentLoaded', () => {
+  if(firebaseConfig && firebaseConfig.projectId && firebaseConfig.storageBucket && firebaseConfig.apiKey && firebaseConfig.appId){
+    startRealtimeListener();
+  } else {
+    console.warn('Firebase config não preenchido — cole seu firebaseConfig no arquivo.');
+  }
+  document.getElementById('filterStatus').addEventListener('change', () => {});
+});
+</script>
+
+</body>
+</html>
